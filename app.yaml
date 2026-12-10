@@ -1,0 +1,5 @@
+# Used by `databricks apps deploy` outside the bundle. Bundle deploys use `config` in databricks.yml.
+command:
+  - npm
+  - run
+  - start

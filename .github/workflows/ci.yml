@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc -p tsconfig.build.json --noEmit
+      - run: npm test
+      - run: npm run build
+      - name: Prepare Postgres for the end-to-end tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE DATABASE databricks_postgres;
+          CREATE ROLE "00000000-0000-0000-0000-00000000e2e0" LOGIN PASSWORD 'e2e';
+          GRANT CREATE ON DATABASE databricks_postgres TO "00000000-0000-0000-0000-00000000e2e0";
+          SQL
+      - name: End-to-end tests (migrations, ORM, HTTP) against Postgres
+        env:
+          DATABRICKS_HOST: https://localhost
+          LAKEBASE_HOST: localhost
+          LAKEBASE_SSL: disable
+          LAKEBASE_ENDPOINT: projects/ci/branches/production/endpoints/primary
+          LAKEBASE_SP_CLIENT_ID: 00000000-0000-0000-0000-00000000e2e0
+          LAKEBASE_AUTH_TYPE: oauth-m2m
+          E2E_PG_PASSWORD: e2e
+        run: npm run test:e2e
+

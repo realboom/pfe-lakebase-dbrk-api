@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.databricks/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+.DS_Store
+npm-debug.log*

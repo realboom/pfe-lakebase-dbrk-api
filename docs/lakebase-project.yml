@@ -1,0 +1,20 @@
+# Lakebase project for this API, as a DAB resource. Deploy it (from this repo or your Lakebase
+# provisioning repo) BEFORE the app, then run docs/lakebase-grants.sql.
+#
+# To deploy it from this repo, copy this file to resources/lakebase.yml and add
+#   include: [resources/*.yml]
+# to databricks.yml.
+
+resources:
+  postgres_projects:
+    lkb_dbrk_api:
+      project_id: ${bundle.target}-lkb-dbrk-api              # IMMUTABLE after creation
+      display_name: Lakebase Databricks Apps API (${bundle.target})
+      pg_version: 17                                         # IMMUTABLE after creation
+      lifecycle:
+        prevent_destroy: true
+      permissions:
+        # CAN_USE is enough: the SP only needs to connect. Its Postgres privileges come from
+        # docs/lakebase-grants.sql, not from project CAN_MANAGE.
+        - service_principal_name: ${var.lakebase_sp_client_id}
+          level: CAN_USE

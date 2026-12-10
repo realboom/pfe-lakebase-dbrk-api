@@ -1,0 +1,140 @@
+# Databricks App (NestJS API) with Lakebase as the backend.
+#
+# The Lakebase project itself is NOT defined here. Create it first (see docs/lakebase-project.yml)
+# and grant the Lakebase service principal its Postgres access (docs/lakebase-grants.sql).
+#
+# Identities (docs/DECISIONS.md, decisions 2 and 3):
+#   - the app's own service principal (created by Databricks Apps) only READS the secret scope;
+#   - the dedicated Azure SP (lakebase_sp_client_id) is the identity that connects to Lakebase.
+#
+# No workspace hosts are committed: pick the workspace with a CLI profile, and put the
+# per-environment values in .databricks/bundle/<target>/variable-overrides.json (git-ignored):
+#
+#   npm ci && npm run build
+#   databricks bundle validate -t dev -p <profile>
+#   databricks bundle deploy   -t dev -p <profile>
+#   databricks bundle run pfe_lakebase_dbrk_api -t dev -p <profile>
+
+bundle:
+  name: pfe-lakebase-dbrk-api
+  databricks_cli_version: ">=1.0.0"
+
+# dist/ is built in CI (or locally) and is git-ignored, so include it explicitly.
+sync:
+  include:
+    - dist/**
+  exclude:
+    - .github/**
+    - test/**
+    - coverage/**
+
+workspace:
+  root_path: ${var.deployment_root}
+
+variables:
+  deployment_root:
+    description: Bundle state location; CI uses a stable shared path per target
+    default: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+  app_name:
+    description: Workspace-unique Databricks App name (30 characters maximum)
+    default: pfe-lakebase-dbrk-api-${bundle.target}
+  developer_group:
+    description: Group that manages the app (CAN_MANAGE) in tst/prd
+    default: <developer-group>
+  lakebase_project_id:
+    description: Lakebase project (created before the app)
+    default: ${bundle.target}-lkb-dbrk-api
+  lakebase_branch:
+    default: production
+  lakebase_endpoint_id:
+    default: primary
+  lakebase_database:
+    default: databricks_postgres
+  lakebase_host:
+    description: >-
+      Lakebase endpoint host (status.hosts.host from
+      `databricks postgres get-endpoint projects/<project>/branches/production/endpoints/primary`)
+  lakebase_sp_client_id:
+    description: Application (client) ID of the Azure SP that connects to Lakebase (its Postgres role name)
+  lakebase_auth_type:
+    description: azure-client-secret (Entra client secret) or oauth-m2m (Databricks OAuth secret)
+    default: azure-client-secret
+  azure_tenant_id:
+    description: Entra tenant ID of the Lakebase SP (required for azure-client-secret)
+    default: ""
+  secret_scope:
+    description: AKV-backed secret scope that holds the Lakebase SP's client secret
+    default: lakebase-apps
+  secret_key:
+    description: Key of the Lakebase SP's client secret in secret_scope
+    default: lakebase-dbrk-api-sp-secret
+  seed_sample_data:
+    description: Apply db/seed/*.sql (sample rows). Dev only.
+    default: "false"
+
+resources:
+  apps:
+    pfe_lakebase_dbrk_api:
+      name: ${var.app_name}
+      description: Reference API on Databricks Apps with Lakebase as the backend
+      source_code_path: .
+      # permissions are set per target below. Callers need CAN_USE, e.g.:
+      #   - service_principal_name: <caller-sp-application-id>
+      #     level: CAN_USE
+      resources:
+        # Gives the APP'S OWN service principal READ on the scope, so it can read the Lakebase SP's
+        # secret at runtime (src/lakebase/secret-provider.ts).
+        - name: lakebase-sp-secret
+          description: Client secret of the Lakebase service principal
+          secret:
+            scope: ${var.secret_scope}
+            key: ${var.secret_key}
+            permission: READ
+      config:
+        command: [npm, run, start]
+        env:
+          - name: LAKEBASE_HOST
+            value: ${var.lakebase_host}
+          - name: LAKEBASE_DATABASE
+            value: ${var.lakebase_database}
+          - name: LAKEBASE_ENDPOINT
+            value: projects/${var.lakebase_project_id}/branches/${var.lakebase_branch}/endpoints/${var.lakebase_endpoint_id}
+          - name: LAKEBASE_SP_CLIENT_ID
+            value: ${var.lakebase_sp_client_id}
+          - name: LAKEBASE_AUTH_TYPE
+            value: ${var.lakebase_auth_type}
+          - name: AZURE_TENANT_ID
+            value: ${var.azure_tenant_id}
+          - name: LAKEBASE_SECRET_SCOPE
+            value: ${var.secret_scope}
+          - name: LAKEBASE_SECRET_KEY
+            value: ${var.secret_key}
+          - name: SEED_SAMPLE_DATA
+            value: ${var.seed_sample_data}
+          # Fallback if the Secrets API can't read the AKV-backed scope (docs/DECISIONS.md, "To verify" #1):
+          # remove LAKEBASE_SECRET_SCOPE/LAKEBASE_SECRET_KEY above and uncomment this. The platform then
+          # resolves the secret when the app starts (a rotated secret needs an app restart).
+          # - name: LAKEBASE_SP_SECRET
+          #   valueFrom: lakebase-sp-secret
+
+targets:
+  dev:
+    default: true
+    variables:
+      seed_sample_data: "true"
+    resources:
+      apps:
+        pfe_lakebase_dbrk_api:
+          permissions:
+            - user_name: ${workspace.current_user.userName}
+              level: CAN_MANAGE
+  prd:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    resources:
+      apps:
+        pfe_lakebase_dbrk_api:
+          permissions:
+            - group_name: ${var.developer_group}
+              level: CAN_MANAGE
