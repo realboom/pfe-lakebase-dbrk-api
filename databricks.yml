@@ -10,7 +10,7 @@
 # No workspace hosts are committed: pick the workspace with a CLI profile, and put the
 # per-environment values in .databricks/bundle/<target>/variable-overrides.json (git-ignored):
 #
-#   npm ci && npm run build
+#   npm ci && npm run package
 #   databricks bundle validate -t dev -p <profile>
 #   databricks bundle deploy   -t dev -p <profile>
 #   databricks bundle run pfe_lakebase_dbrk_api -t dev -p <profile>
@@ -19,14 +19,15 @@ bundle:
   name: pfe-lakebase-dbrk-api
   databricks_cli_version: ">=1.0.0"
 
-# dist/ is built in CI (or locally) and is git-ignored, so include it explicitly.
+# The app runs from .build/app (created by `npm run package`: dist/, db/, runtime-only package.json).
+# It is git-ignored, so include it explicitly. Anchor with a leading / : an unanchored `dist/**`
+# also matches every dist/ folder inside node_modules.
 sync:
   include:
-    - dist/**
+    - /.build/app/**
   exclude:
     - .github/**
     - test/**
-    - coverage/**
 
 workspace:
   root_path: ${var.deployment_root}
@@ -60,8 +61,8 @@ variables:
     description: azure-client-secret (Entra client secret) or oauth-m2m (Databricks OAuth secret)
     default: azure-client-secret
   azure_tenant_id:
-    description: Entra tenant ID of the Lakebase SP (required for azure-client-secret)
-    default: ""
+    description: Entra tenant ID of the Lakebase SP (required for azure-client-secret; `not-used` for oauth-m2m, since Apps reject empty env values)
+    default: not-used
   secret_scope:
     description: AKV-backed secret scope that holds the Lakebase SP's client secret
     default: lakebase-apps
@@ -77,7 +78,7 @@ resources:
     pfe_lakebase_dbrk_api:
       name: ${var.app_name}
       description: Reference API on Databricks Apps with Lakebase as the backend
-      source_code_path: .
+      source_code_path: ./.build/app
       # permissions are set per target below. Callers need CAN_USE, e.g.:
       #   - service_principal_name: <caller-sp-application-id>
       #     level: CAN_USE

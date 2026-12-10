@@ -22,6 +22,7 @@ describe('loadConfig', () => {
   it('requires a tenant for Entra client secrets', () => {
     expect(() => loadConfig({ ...base, AZURE_TENANT_ID: '' })).toThrow(/AZURE_TENANT_ID/);
     expect(() => loadConfig({ ...base, AZURE_TENANT_ID: '', LAKEBASE_AUTH_TYPE: 'oauth-m2m' })).not.toThrow();
+    expect(() => loadConfig({ ...base, AZURE_TENANT_ID: 'not-used' })).toThrow(/AZURE_TENANT_ID/);
   });
 
   it('requires scope and key together', () => {

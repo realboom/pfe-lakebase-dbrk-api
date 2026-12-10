@@ -2,7 +2,7 @@
   "lakebase_host": "ep-xxxxxxxx.database.<region>.azuredatabricks.net",
   "lakebase_sp_client_id": "00000000-0000-0000-0000-000000000000",
   "lakebase_auth_type": "oauth-m2m",
-  "azure_tenant_id": "",
+  "azure_tenant_id": "not-used",
   "secret_scope": "lakebase-apps",
   "secret_key": "lakebase-dbrk-api-sp-secret"
 }

@@ -73,7 +73,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (authType !== 'azure-client-secret' && authType !== 'oauth-m2m') {
     throw new Error('LAKEBASE_AUTH_TYPE must be azure-client-secret or oauth-m2m');
   }
-  const tenantId = env.AZURE_TENANT_ID?.trim() || undefined;
+  // Databricks Apps reject empty env values, so databricks.yml passes `not-used` when there is no tenant.
+  const rawTenant = env.AZURE_TENANT_ID?.trim();
+  const tenantId = rawTenant && rawTenant !== 'not-used' ? rawTenant : undefined;
   if (authType === 'azure-client-secret' && !tenantId) {
     throw new Error('AZURE_TENANT_ID is required when LAKEBASE_AUTH_TYPE=azure-client-secret');
   }

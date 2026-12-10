@@ -122,11 +122,27 @@ committed in this repo.
    `.databricks/bundle/<target>/variable-overrides.json` (git-ignored) and fill it in.
 5. **Deploy:**
    ```bash
-   npm ci && npm run build
+   npm ci && npm run package      # build + stage .build/app (runtime files only)
+   # if npm install fails on the app with ETIMEDOUT npm-proxy.cloud.databricks.com:
+   # NPM_REGISTRY=https://registry.npmjs.org/ npm run package
    databricks bundle deploy -t dev -p <profile>
    databricks bundle run pfe_lakebase_dbrk_api -t dev -p <profile>
    ```
 6. **Smoke test:** `scripts/smoke.sh <profile> pfe-lakebase-dbrk-api-dev`.
+
+## Deployment notes (learned on the first deploys)
+
+| Symptom | Cause | Fix (already in this repo) |
+| --- | --- | --- |
+| Deploy uploads thousands of files; "App process did not start within 10 minutes" | An unanchored sync pattern (`dist/**`) also matches every `dist/` folder inside `node_modules` | The bundle deploys only `.build/app`, included with an anchored `/.build/app/**` |
+| `Must specify environment variable source using either value or valueFrom` | Databricks Apps reject empty env values | `azure_tenant_id` defaults to `not-used` (treated as unset) |
+| `npm install` runs ~8 min, then `Exit handler never called` or `ETIMEDOUT ... npm-proxy.cloud.databricks.com` | Databricks Apps install npm packages through a Databricks npm proxy; in some workspaces it isn't reachable | Package with `NPM_REGISTRY=https://registry.npmjs.org/ npm run package` (writes `.build/app/.npmrc`). Only where the default proxy fails |
+| `npm error ENOTEMPTY ... rename node_modules/...` | A failed deploy left a partial `node_modules` on the app compute | `databricks apps stop <app>`, then deploy again |
+
+`package-lock.json` must record `https://registry.npmjs.org/` URLs (npm replaces that host with each
+environment's configured registry). If your npm is configured with another registry, `npm install`
+rewrites the URLs; restore them before committing:
+`sed -i '' 's#https://npm-proxy.cloud.databricks.com/#https://registry.npmjs.org/#g' package-lock.json`.
 
 ## Develop and test
 
